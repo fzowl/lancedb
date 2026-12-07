@@ -351,3 +351,96 @@ def test_input_errors_are_not_retried():
     with pytest.raises(ValueError, match="split into 2 chunks"):
         func.compute_source_embeddings_with_retry(["long document"])
     client.contextualized_embed.assert_called_once()
+
+
+def _capture_wire_requests(monkeypatch, response_body):
+    """Replace the HTTP transport of the voyageai SDK and record each request."""
+    import json
+    import requests
+
+    sent = []
+
+    def send(self, request, **kwargs):
+        sent.append(
+            {"headers": dict(request.headers), "body": json.loads(request.body)}
+        )
+        response = requests.Response()
+        response.status_code = 200
+        response._content = json.dumps(response_body).encode()
+        response.headers["Content-Type"] = "application/json"
+        response.url = request.url
+        return response
+
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", send)
+    return sent
+
+
+def _voyageai_with_wrapper_headers():
+    voyageai = pytest.importorskip("voyageai")
+    if not hasattr(voyageai.Client, "append_client_metadata"):
+        pytest.skip("voyageai 0.6.1 or later is required")
+    return voyageai
+
+
+def test_embedding_requests_send_the_voyage_headers(monkeypatch):
+    import lancedb
+
+    _voyageai_with_wrapper_headers()
+    monkeypatch.setenv("VOYAGE_API_KEY", "pa-test")
+    sent = _capture_wire_requests(
+        monkeypatch,
+        {
+            "data": [{"embedding": [0.1, 0.2], "index": 0}],
+            "model": "voyage-code-4",
+            "usage": {"total_tokens": 1},
+        },
+    )
+    func = get_registry().get("voyageai").create(name="voyage-code-4")
+
+    func.compute_source_embeddings(["text"])
+    func.compute_query_embeddings("text")
+
+    assert len(sent) == 2
+    for request in sent:
+        assert (
+            request["headers"]["X-Voyage-Wrapper"] == f"lancedb/{lancedb.__version__}"
+        )
+        assert request["headers"]["User-Agent"].startswith("voyageai-python/")
+        assert request["headers"]["X-Voyage-Model"] == request["body"]["model"]
+        assert request["body"]["model"] == "voyage-code-4"
+
+
+def test_reranker_requests_send_the_voyage_headers(monkeypatch):
+    import lancedb
+    from lancedb.rerankers import VoyageAIReranker
+
+    _voyageai_with_wrapper_headers()
+    sent = _capture_wire_requests(
+        monkeypatch,
+        {
+            "data": [{"index": 0, "relevance_score": 0.9}],
+            "model": "rerank-3",
+            "usage": {"total_tokens": 1},
+        },
+    )
+    reranker = VoyageAIReranker(model_name="rerank-3", api_key="pa-test", top_n=1)
+
+    reranker.rerank_vector(
+        "query", pa.table({"text": ["document"], "_distance": [0.1]})
+    )
+
+    (request,) = sent
+    assert request["headers"]["X-Voyage-Wrapper"] == f"lancedb/{lancedb.__version__}"
+    assert request["headers"]["X-Voyage-Model"] == "rerank-3"
+    assert request["body"]["model"] == "rerank-3"
+
+
+def test_old_voyageai_sdk_without_wrapper_metadata_is_rejected():
+    from lancedb.embeddings.voyageai import create_voyage_client
+
+    old_sdk = MagicMock()
+    old_sdk.__version__ = "0.5.0"
+    old_sdk.Client.return_value = MagicMock(spec=["embed"])
+
+    with pytest.raises(ImportError, match="voyageai 0.6.1 or later"):
+        create_voyage_client("pa-test", old_sdk)

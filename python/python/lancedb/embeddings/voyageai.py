@@ -71,6 +71,28 @@ class VoyageInputError(ValueError):
     http_status = 400
 
 
+def create_voyage_client(api_key: str, voyageai=None):
+    """Create a ``voyageai.Client`` that identifies LanceDB as an integration.
+
+    LanceDB is recorded in the ``X-Voyage-Wrapper`` header as
+    ``lancedb/<version>``. This needs ``voyageai`` 0.6.1 or later, which also
+    sets the ``User-Agent`` and ``X-Voyage-Model`` headers.
+    """
+    from .. import __version__
+
+    if voyageai is None:
+        voyageai = attempt_import_or_raise("voyageai")
+    client = voyageai.Client(api_key)
+    if not hasattr(client, "append_client_metadata"):
+        raise ImportError(
+            "voyageai 0.6.1 or later is required, found "
+            f"{getattr(voyageai, '__version__', 'an older version')}. "
+            'Upgrade it with `pip install "voyageai>=0.6.1"`.'
+        )
+    client.append_client_metadata("lancedb", __version__)
+    return client
+
+
 def is_valid_url(text):
     try:
         parsed = urlparse(text)
@@ -198,7 +220,7 @@ class VoyageAIEmbeddingFunction(EmbeddingFunction):
 
     https://docs.voyageai.com/docs/embeddings
 
-    Requires the ``voyageai`` package, version 0.4.0 or later, and the
+    Requires the ``voyageai`` package, version 0.6.1 or later, and the
     ``VOYAGE_API_KEY`` environment variable.
 
     Parameters
@@ -599,7 +621,7 @@ class VoyageAIEmbeddingFunction(EmbeddingFunction):
             voyageai = attempt_import_or_raise("voyageai")
             if os.environ.get("VOYAGE_API_KEY") is None:
                 api_key_not_found_help("voyageai")
-            VoyageAIEmbeddingFunction.client = voyageai.Client(
-                os.environ["VOYAGE_API_KEY"]
+            VoyageAIEmbeddingFunction.client = create_voyage_client(
+                os.environ["VOYAGE_API_KEY"], voyageai
             )
         return VoyageAIEmbeddingFunction.client

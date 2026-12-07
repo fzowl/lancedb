@@ -3,7 +3,7 @@
 Voyage AI by MongoDB provides cutting-edge embedding and rerankers.
 
 
-Using the Voyage AI by MongoDB API requires the `voyageai` package, version 0.4.0 or later, which can be installed using `pip install "voyageai>=0.4.0"`. Voyage AI by MongoDB embeddings are used to generate embeddings for text data. The embeddings can be used for various tasks like semantic search, clustering, and classification.
+Using the Voyage AI by MongoDB API requires the `voyageai` package, version 0.6.1 or later, which can be installed using `pip install "voyageai>=0.6.1"`. Voyage AI by MongoDB embeddings are used to generate embeddings for text data. The embeddings can be used for various tasks like semantic search, clustering, and classification.
 You also need to set the `VOYAGE_API_KEY` environment variable to use the Voyage AI by MongoDB API.
 
 Supported models are:

@@ -9,6 +9,7 @@ from typing import Optional
 import pyarrow as pa
 
 from ..util import attempt_import_or_raise
+from ..embeddings.voyageai import create_voyage_client
 from .base import Reranker
 
 
@@ -65,8 +66,8 @@ class VoyageAIReranker(Reranker):
                 "VOYAGE_API_KEY not set. Either set it in your environment or \
                 pass it as `api_key` argument to the VoyageAIReranker."
             )
-        return voyageai.Client(
-            api_key=self.api_key or os.environ.get("VOYAGE_API_KEY"),
+        return create_voyage_client(
+            self.api_key or os.environ.get("VOYAGE_API_KEY"), voyageai
         )
 
     def _rerank(self, result_set: pa.Table, query: str):
