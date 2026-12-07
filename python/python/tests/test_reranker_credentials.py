@@ -24,9 +24,13 @@ def fake_sdk(monkeypatch, module_name):
     """Replace the SDK module with one whose Client records the API key."""
     keys = []
 
+    class FakeClient:
+        def append_client_metadata(self, name, version):
+            pass
+
     def client(api_key=None):
         keys.append(api_key)
-        return object()
+        return FakeClient()
 
     module = types.ModuleType(module_name)
     module.Client = client
